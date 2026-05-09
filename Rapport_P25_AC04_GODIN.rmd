@@ -1,0 +1,718 @@
+---
+title: Rapport AC04
+author: GODIN Noé, JOUGLA Maxime, TEA Steven, ZEHREN William
+output: html_document
+---
+```{r}
+rm(list = ls())
+library(ggplot2)
+library(rmarkdown)
+source("./utils.R")
+```
+
+# I. Modèle de régression linéaire simple Gaussien et estimation des paramètres
+
+**[(Q0)]{style="color:red"} Indiquer les noms de membres du groupe ainsi que les pourcentages de la contribution de chacun dans le rendu final de ce projet.**<br><br>
+
+| Nom prénom        | Pourcentage |
+|-------------------|-------------|
+| Noé GODIN         |     25%     |
+| Maxime JOUGLA     |     25%     |
+| Steven TEA        |     25%     |
+| William ZEHREN    |     25%     |
+
+# II. Données simulées
+
+**[(Q1a)]{style="color:red"} Pour un $n$ quelconque ($n\geq 200$), simuler $n$ variables aléatoires indépendantes et identiquement     distribuées $X_1,\ldots,X_{n}$ de variable aléatoire parente, $X$ de la loi uniforme sur $[0,5]$. On note $(x_i)_{1\leq i \leq n}$ les réalisations des $(X_i)_i$.**<br><br>
+On génère 1000 variables aléatoires $iid$ et on stocke dans un vecteur $x$ ces 1000 réalisations $X_i$.
+
+```{r}
+n <- 1000
+x <- runif(n = n, min = 0, max = 5)
+
+head(x)
+```
+
+**[(Q1b)]{style="color:red"}) Simuler ensuite les variables aléatoires indépendantes $Y_1,\ldots,Y_{n}$ issues du modèle de régression linéaire Gaussien (voir section I.1) avec $a=a_0$, $b=b_0$ et $\sigma^2=s_0$. On note $(y_i)_{1\leq i \leq n}$ les réalisations de $(Y_i)_{1\leq i \leq n}$; la suite des $(x_i,Y_i)_{1\leq i \leq n}$ satisfait le modèle (1) (voir section I.1).**<br><br>
+On génère aléatoirement les valeurs $a_0$, $b_0$ et $s_0$ avec une loi uniforme, et on calcule 1000 réalisations d'une loi normale centrée et de variance $s_0$. Avec cette valeur de $\epsilon$, on génère des réalisations de $Y_i$.
+```{r}
+a0 <- round(runif(1,3,15),2)
+b0 <- round(runif(1,1,5),2)
+s0 <- round(runif(1,1,3),2)
+
+a <- a0
+b <- b0
+sigma <- s0
+y <- rnorm(n,mean=(a+b*x),sd=sqrt(sigma))
+
+cat(" Intercept (ordonnée à l’origine) : a =",a,"\n","Coeffificient de pente : b =", b,"\n","Variance d'erreurs : σ² =", sigma,"\n")
+cat ("\n","head(y) : ",head(y))
+```
+
+**[(Q2)]{style="color:red"} Représenter sur un même graphique le nuage des points $(x_i,y_i)_{1\leq i \leq n}$ obtenus aux questions (Q1a) et (Q1b) ainsi que la droite de régression d'équation $y=a+bx$, avec $a=a_0$ et $b=b_0$.**<br><br>
+On affiche un nuage de points en bleu et la droite de régression en rouge avec un coefficient de valeur $a_0$ et une ordonnée à l'origine de valeur $b_0$.
+```{r}
+df <- data.frame(x, y)
+ggplot(df, aes(x = x, y = y)) +
+  geom_point(color = "blue") +
+  ggtitle("Nuage de points") +
+  xlab("Axe X") +
+  ylab("Axe Y") +
+  geom_abline(intercept = a, slope = b, color = "red")
+```
+
+**[(Q3)]{style="color:red"} Créer les functions "b_estim", "a_estim", "sigma_estim", qui prennent en argument les couples $(x_i,y_i)_{1\leq i\leq n}$ de taille quelconque $n$ et qui renvoient l'estimation par les estimateurs sans biais des paramètres $b$, $a$ et $\sigma^2$.**<br><br>
+On définit les différentes fonctions pour calculer les estimateurs. Les formules utilisées sont celles référencées dans le sujet.
+
+```{r}
+b_estim <- function(x, y) {
+  cov(x, y) / var(x)
+}
+
+a_estim <- function(x, y) {
+  mean(y) - b_estim(x, y) * mean(x)
+}
+
+sigma_estim <- function(x, y) {
+  n <- length(x)
+  sum((y - a_estim(x, y) - (b_estim(x, y) * x))^2) / (n-2)
+}
+
+```
+
+**[(Q4)]{style="color:red"} A partir du jeu de données simulées aux questions (Q1a) et (Q1b), en déduire l'estimation de $a$, $b$ et $\sigma^2$.**<br><br>
+On applique les fonctions calculant les estimateurs avec notre jeu de données. On les enregistre respectivement dans $\hat a$, $\hat b$, $\hat \sigma^2$, les estimateurs de $a$, $b$, $\sigma^2$
+```{r}
+b_chapeau <- b_estim(x, y)
+a_chapeau <- a_estim(x, y)
+sigma_chapeau <- sigma_estim(x, y)
+
+df_données = data.frame(
+  Nom = c("a", "b", "σ²"),
+  Estimateur_sans_biais = c(round(a_chapeau,2), round(b_chapeau,2), round(sigma_chapeau,2)),
+  Valeur_théorique = c(a,b,sigma)
+)
+knitr::kable(df_données,align =c("c", "c", "c"))
+
+```
+
+**[(Q5)]{style="color:red"} Représenter sur un même graphe, le nuage de points $(x_i,y_i)_{1\leq i \leq n}$ simulés en (Q1a) et (Q1b), la droite de régression $y=a_0 \; +\; b_0 \; x$ ainsi que la droite des moindres carrés (utiliser différentes couleurs sur le graphique pour distinguer ces deux droites).**
+```{r}
+ggplot(df, aes(x = x, y = y)) +
+  geom_point(color = "blue") +
+  ggtitle("Nuage de points") +
+  xlab("Axe X") +
+  ylab("Axe Y") +
+  # Droite de regression
+  geom_abline(intercept = a0, slope = b0, color = "red") +
+  # Droite des moindres carrés
+  geom_abline(intercept = a_chapeau, slope = b_chapeau, color = "black")
+```
+
+
+<br><br>
+La droite de régression (rouge) et la droite des moindres carrés (noire) se superposent. On en conclut donc, d'après le graphique, que les estimateurs calculés pour a et b sont fiables.
+
+**[(Q6)]{style="color:red"} Déterminer le vecteur des résidus $\hat{\epsilon}_i$ et vérifier la propriété des résidus.**<br><br>
+En calculant $\hat{\epsilon}_i$ et appliquant la propriété des résidus $\displaystyle{\sum_{i=1}^n {\hat \epsilon}_i= \sum_{i=1}^n (y_i -{\hat y}_i)=0}$. Nous obtenons bien un résultat proche de 0, ce qui est cohérent.
+```{r}
+y_chapeau <- a_chapeau + b_chapeau * x
+epsilon_chapeau <- y - y_chapeau
+cat("Somme des résidus :",sum(epsilon_chapeau))
+```
+
+**[(Q7)]{style="color:red"}  Vérifier que $({\bar x},{\bar y})$ appartient à la droite des moindres carrés.**<br><br>
+On vérifie que le point moyen $({\bar x},{\bar y})$ appartient bien à la droite des moindres carrés en calculant $(\hat a + \hat b {\bar x})$ et en confirmant que cette valeur est égale à ${\bar y}$.
+
+Soit $y={\hat a}x+{\hat b}$, la droite des moindres carrés de Y en x
+
+Lorsque $x={\bar x}$, alors $y={\hat a}{\bar x}+{\hat b}$
+
+En remplaçant b par son expression on a: $y={\hat a}{\bar x}+({\bar y}-{\hat a}{\bar x})= {\bar y}$
+
+
+```{r}
+
+cat("y moyen :",mean(y), "\n")
+cat("y estimé sur la droite des moindres carrés:",a_chapeau + b_chapeau * mean(x), "\n")
+```
+
+
+
+**[(Q8)]{style="color:red"} Fournir les correspondances entre toutes les quantités déterminées aux questions précédentes et celles obtenues à partir de la variable "reg".**<br><br>
+
+Les correspondances observées sont les suivantes :
+
+
+- Les résidus calculés manuellement sont similaires à ceux obtenus avec la fonction `reg`.
+
+
+```{r}
+
+resultat <- summary(lm(y ~ x))
+
+intercept <- resultat$coefficients["(Intercept)", "Estimate"]
+pente     <- resultat$coefficients["x", "Estimate"]
+sigma2    <- resultat$sigma^2                 
+somme_residus <- sum(residuals(lm(y ~ x))) 
+
+df_resultats <- data.frame(
+  Quantité = c("Intercept (â)", "Pente (b̂)", "Variance de l'erreur (σ̂²)", "Somme des résidus (∑eᵢ)"),
+  Valeur_reg = round(c(intercept, pente, sigma2, somme_residus), 4),
+  Valeur_calculée = round(c(a_chapeau, b_chapeau, sigma_chapeau, sum(epsilon_chapeau)), 4)
+)
+
+knitr::kable(df_resultats, align = c("c", "c"))
+```
+
+
+**[(Q9)]{style="color:red"} En utilisant les fonctions a_estim et b_estim, illustrer graphiquement la convergence en probabilité de $\hat a$ et $\hat b$ vers $a=a_0$ et $b=b_0$ quand $n$, la taille de l’échantillon grandit.**
+
+```{r}
+generate_a_estim <- function (n) {
+  x <- runif(n = n, min = 0, max = 5)
+  epsilon <- rnorm(n = n, mean = 0, sd = sqrt(sigma))
+  y <- a + b * x + epsilon
+
+  return(a_estim(x, y))
+}
+
+n_values <- seq(1, 10000, by = 10)
+resultats_a_estim <- sapply(n_values, generate_a_estim)
+
+plot(n_values, resultats_a_estim, xlab= "taille échantillon", ylab="Estimation de â")
+abline(h=a0, col="red")
+```
+
+```{r}
+generate_b_estim <- function (n) {
+  x <- runif(n = n, min = 0, max = 5)
+  epsilon <- rnorm(n = n, mean = 0, sd = sqrt(sigma))
+  y <- a + b * x + epsilon
+  
+  return(b_estim(x, y))
+}
+
+resultats_b_estim <- sapply(n_values, generate_b_estim)
+
+plot(n_values, resultats_b_estim, xlab= "taille échantillon", ylab="Estimation de b^")
+abline(h=b0, col="red")
+```
+</br></br>
+
+Avec ces deux graphiques on peut voir :
+
+- Que nos estimateurs sont consistants, lorsque la taille d'échantillon augmente, les estimations $\hat a$ et $\hat b$ se rapprochent des valeurs de $a$ et $b$.
+
+- Que nos estimateurs deviennent plus précis avec des échantillons plus grands.
+
+- Que nos estimateurs ne possèdent pas de biais apparent, les points sont symétriques autour des valeurs réelles.
+
+Ceci illustre la convergence en probabilité (loi des grands nombres).
+
+**[(Q10)]{style="color:red"} En utilisant les fonctions `replicate`, `a_estim`, et `b_estim`, illustrer le fait que**
+    $$\displaystyle{\frac{{\hat a} - a_0}{\displaystyle{\sqrt{\frac{{\hat \sigma}^2}{n} (1+\displaystyle{\frac{{\bar x}^2}{s_x^2}})}}}}\sim {\cal T}(n-2).$$
+    _Indication :_ Pour un $n$ choisi,
+
+1.  simuler $150$ réalisations de $n$ couples
+    $(x_{i,t},y_{i,t})_{ 1 \leq i \leq n}$, $1\leq t\leq 150$
+
+2.  pour tout $t =1,\ldots,150$, déterminer ${\hat a}_t$ à partir du
+    n-uplet $(x_{i,t},y_{i,t})_{ 1 \leq i \leq n}$
+
+3.  représenter sur un même graphique la densité d'une loi de Student à
+    $(n-2)$ degrès de liberté ainsi que l'histogramme de
+    $$(\frac{{\hat a}_t - a_0}{\displaystyle{\sqrt{\frac{{\hat \sigma}_t^2}{n} (1+\displaystyle{\frac{{\bar x}_t^2}{s_{x,t}^2}})}}})_{1\leq t \leq 150}.$$
+```{r}
+n <- 100
+generate_y <- function(n, x) {
+  epsilon <- rnorm(n = n, mean = 0, sd = sigma)
+  y <- a + b * x + epsilon
+  return(y)
+}
+generate_realisation <- function(n) {
+  x <- runif(n = n, min = 0, max = 5)
+  y <- generate_y(n, x)
+  a_est <- a_estim(x, y)
+  b_est <- b_estim(x, y)
+  sigma_est <- sigma_estim(x, y)
+  s2xt <- mean((y - mean(y)) * (x - mean(x))) / b_est
+  res <- (a_est - a) / sqrt(((sigma_est) / n) * (1 + ((mean(x)^2) / s2xt) ))
+  return(res)
+}
+
+realisations <- replicate(150, generate_realisation(n))
+
+hist(realisations, prob = TRUE, ylim = c(0, max(dt(x, df=n-2))), col = "lightblue")
+curve(dt(x, df=n-2), col="red", add=TRUE)
+```
+<br><br>
+On observe sur le graphique que la courbe de la loi de Student à n-2 degrés de liberté semble épouser la forme de notre histogramme (la densité).
+
+
+**[(Q11)]{style="color:red"} Créer les fonctions `gen_IC_a`, `gen_IC_b` et `gen_IC_s` qui prennent en argument le vecteur des observations $(x_i,y_i)_{1≤i≤n}$ de taille quelconque nn et un niveau de confiance $1−α$ et renvoient un intervalle de confiance bilatéral pour $a$, $b$ et $σ^2$ sous forme d’un vecteur de longueur 2 contenant la borne inférieure et la borne supérieure.**
+<br><br>
+On définit les différentes fonctions pour calculer les intervalles de confiance. Les formules utilisées sont celles référencées dans le sujet.
+
+```{r}
+gen_IC_a <- function(observations, conf_level) {
+  alpha <- 1 - conf_level
+  x <- observations[[1]]
+  y <- observations[[2]]
+  n <- length(x)
+  a_chapeau <- a_estim(x, y)
+  sigma_chapeau <- sigma_estim(x, y)
+  x_barre_carre <- mean(x)^2
+  var_empirique_x <- n / (n - 1) * var(x)
+  
+  return(a_chapeau + c(-1, 1) * (qt(1 - alpha / 2, df = n - 2) *  sqrt((sigma_chapeau / n) * (1 + (x_barre_carre / var_empirique_x)))))
+}
+
+gen_IC_b <- function(observations, conf_level) {
+  alpha <- 1 - conf_level
+  x <- observations[[1]]
+  y <- observations[[2]]
+  n <- length(x)
+  b_chapeau <- b_estim(x, y)
+  sigma_chapeau <- sigma_estim(x, y)
+  var_empirique_x <- n / (n - 1) * var(x)
+  
+  return(b_chapeau + c(-1, 1) * (qt(1 - alpha / 2, df = n - 2) *  sqrt(sigma_chapeau / (n * var_empirique_x))))
+}
+
+gen_IC_s <- function(observations, conf_level) {
+    alpha <- 1 - conf_level
+    x <- observations[[1]]
+    y <- observations[[2]]
+    n <- length(x)
+    sigma_chapeau <- sigma_estim(x, y)
+    numerateur <- (n - 2) * sigma_chapeau
+    
+    return(c(numerateur / qchisq(1 - alpha / 2, df = n - 2), numerateur / qchisq(alpha / 2, df = n - 2)))
+}
+
+```
+
+**[(Q12)]{style="color:red"} En utilisant la fonction `replicate`, créer 100 intervalles de confiance pour a, b et $σ^2$.** <br><br>
+Nous répliquons 100 fois des intervalles de confiance en générant $n$ couples $(x_i, y_i)$, et en choisissant une valeur $\alpha = 0.05$ (un risque de 5%).
+```{r}
+generate_couple <- function(n) {
+  x <- runif(n = n, min = 0, max = 5)
+  y <- generate_y(n, x)
+  return(list(x, y))
+}
+
+conf_level <- 0.95
+
+a_ICs <- replicate(100, gen_IC_a(generate_couple(n), conf_level))
+b_ICs <- replicate(100, gen_IC_b(generate_couple(n), conf_level))
+s_ICs <- replicate(100, gen_IC_s(generate_couple(n), conf_level))
+```
+
+**[(Q13)]{style="color:red"} Pour visualiser les intervalles de confiance, la fonction `plot_ICs` est disponible dans le fichier `utils.R` à télécharger sous moodle et à sourcer par la commande `source("Utils.R")`. Visualiser les intervalles de confiance de la question (Q12) et commenter les.** <br><br>
+Nous utilisons la fonction `plot_ICs()` fournie dans le fichier source `Utils.R`, en régénérant plusieurs fois une centaine d'intervalles de confiance pour $a$, $b$ et $σ^2$, nous avons environ 5 intervalles de confiance qui s'affichent en rouge (intervalles de confiance dont les bornes gauche et droite sont strictement inférieures ou supérieures à $a_0$, $b_0$, $s_0$). Nous affichons également la moyenne des intervalles de confiance comprenant $a_0$, $b_0$ ou $s_0$, et nous avons environ 0.95, valeur cohérente avec $\alpha = 0.05$ (5% d'erreur) que nous avons imposé dans la question précédente. 
+```{r}
+recouvrement <- function(n, mu, sig, alpha) {
+  IC <- gen_IC(rnorm(n, mu, sig), alpha)
+  belongsTo <- mu >= IC[1] & IC[2] <= mu
+  return(belongsTo)
+}
+
+plot_ICs(a_ICs, a0, main = "Intervalles de confiance de a")
+plot_ICs(b_ICs, b0, main = "Intervalles de confiance de b")
+plot_ICs(s_ICs, s0^2, main = "Intervalles de confiance de σ²")
+
+valid_a <- mean(a_ICs[1, ] < a0 & a_ICs[2, ] > a0)
+valid_b <- mean(b_ICs[1, ] < b0 & b_ICs[2, ] > b0)
+valid_s <- mean(s_ICs[1, ] < s0^2 & s_ICs[2, ] > s0^2)
+
+df_validite <- data.frame(
+  Paramètre = c("a", "b", "σ²"),
+  `Pourcentage` = paste0(round(100 * c(valid_a, valid_b, valid_s), 2), " %")
+)
+knitr::kable(df_validite,
+             align = c("l", "c"),
+             caption = "Pourcentage d'intervalles de confiance contenant la vraie valeur")
+
+
+```
+
+Les intervalles de confiance vertes représentent ceux qui contiennent le paramètre inconnu (a,b et σ²). Les autres sont en rouge. 
+
+On a bien la relation $\frac{\ \text{ nbr d'intervalles vertes}}{\ \text{ nbr d'intervalles totaux}} \approx 0{,}95$
+
+# III. Homoscédasticité, indépendance et normalité des résidus
+
+**[(Q14)]{style="color:red"} Representer les 4 jeux de données inclus dans Anscombe.** <br><br>
+Voici les quatre nuages de points représentant les quatre jeux de données inclus dans Anscombe.
+```{r}
+data(anscombe)
+par(mfrow = c(2, 2), oma = c(0, 0, 3, 0))
+plot(anscombe$x1, anscombe$y1, xlab = "x1", ylab = "y1", main = "Jeu 1 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+plot(anscombe$x2, anscombe$y2, xlab = "x2", ylab = "y2", main = "Jeu 2 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+plot(anscombe$x3, anscombe$y3, xlab = "x3", ylab = "y3", main = "Jeu 3 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+plot(anscombe$x4, anscombe$y4, xlab = "x4", ylab = "y4", main = "Jeu 4 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+mtext("Nuages de points des jeux de données de Anscombe", outer = TRUE, cex = 1.2, font = 2)
+```
+
+**[(Q15)]{style="color:red"} Effectuer les régressions linéaires sur les 4 ensembles de points. Discuter des résultats obtenus.** <br><br>
+
+```{r}
+regression1 <- lm(anscombe$y1 ~ anscombe$x1)
+regression2 <- lm(anscombe$y2 ~ anscombe$x2)
+regression3 <- lm(anscombe$y3 ~ anscombe$x3)
+regression4 <- lm(anscombe$y4 ~ anscombe$x4)
+
+par(mfrow = c(2, 2), oma = c(0, 0, 3, 0))
+plot(anscombe$x1, anscombe$y1, xlab = "Anscombe x1", ylab = "Anscombe y1", main = "Jeu 1 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+abline(regression1, col = "red")
+legend("bottomright",
+       legend = c( paste("y =",round(coef(regression1)[1],4),"x+",round(coef(regression1)[2],4))),
+       col = c("red"), cex=0.5,
+       pch = c(NA), lty = c(1), lwd = c(1), inset = c(0))
+plot(anscombe$x2, anscombe$y2, xlab = "Anscombe x2", ylab = "Anscombe y2", main = "Jeu 2 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+abline(regression2, col = "red") 
+legend("bottomright",
+       legend = c( paste("y =",round(coef(regression2)[1],4),"x+",round(coef(regression2)[2],4))),
+       col = c("red"), cex=0.5,
+       pch = c(NA), lty = c(1), lwd = c(1), inset = c(0))
+plot(anscombe$x3, anscombe$y3, xlab = "Anscombe x3", ylab = "Anscombe y3", main = "Jeu 3 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+abline(regression3, col = "red")
+legend("bottomright",
+       legend = c( paste("y =",round(coef(regression3)[1],4),"x+",round(coef(regression3)[2],4))),
+       col = c("red"), cex=0.5,
+       pch = c(NA), lty = c(1), lwd = c(1), inset = c(0))
+plot(anscombe$x4, anscombe$y4, xlab = "Anscombe x4", ylab = "Anscombe y4", main = "Jeu 4 ", xlim=c(4,20), ylim=c(4,14),yaxt = "n",col = "blue",pch=16)
+abline(regression1, col = "red") 
+legend("bottomright",
+       legend = c( paste("y =",round(coef(regression4)[1],4),"x+",round(coef(regression4)[2],4))),
+       col = c("red"), cex=0.5,
+       pch = c(NA), lty = c(1), lwd = c(1), inset = c(0))
+mtext("Nuages de points et droite de regression linéaire", outer = TRUE, cex = 1.2, font = 2)
+
+resultats_df <- data.frame(
+  Dataset = c("jeu 1", "jeu 2", "jeu 3", "jeu 4"),
+  Intercept = c(coef(regression1)[1],coef(regression2)[1],coef(regression3)[1],coef(regression4)[1]),
+  Pente = c(coef(regression1)[2],coef(regression2)[2],coef(regression3)[2],coef(regression4)[2]),
+  Mean_X = c(mean(anscombe$x1),mean(anscombe$x2),mean(anscombe$x3),mean(anscombe$x4)),
+  Mean_Y = c(mean(anscombe$y1),mean(anscombe$y2),mean(anscombe$y3),mean(anscombe$y4)),
+  Var_X = c(var(anscombe$x1),var(anscombe$x2),var(anscombe$x3),var(anscombe$x4)),
+  Var_Y = c(var(anscombe$y1),var(anscombe$y2),var(anscombe$y3),var(anscombe$y4)),
+  Cor_XY = c(cor(anscombe$x1, anscombe$y1),cor(anscombe$x2, anscombe$y2),cor(anscombe$x3, anscombe$y3),cor(anscombe$x4, anscombe$y4)))
+
+resultats_df[, -1] <- round(resultats_df[, -1], 4)
+rownames(resultats_df) <- NULL
+
+knitr::kable(resultats_df, caption = "Comparaison des propriétés des 4 jeux de données d'Anscombe")
+
+```
+
+Les 4 jeux présentent les mêmes propriétés statistiques simples mais avec des distributions très différentes.
+
+**[(Q16)]{style="color:red"} Pour estimer la qualité de l’ajustement, on utilise quelques diagnostics graphiques qui permettent de vérifier empiriquement la validité des hypothèses ($H$) (cf section 7.5 du poly de cours).** 
+
+```{r}
+
+residus_corriges <- function(x,y) {
+  n <- length(x)
+  #hi
+  hi <- 1/n + ((x - mean(x))^2) / sum((x - mean(x))^2)
+  #Yi estimateur
+  rl <- lm(y ~ x)
+  yi_estim = coef(rl)[1] + coef(rl)[2]*x
+  #résidus 
+  epsiloni_estim <- y-yi_estim
+  vec <-epsiloni_estim/sqrt(1-hi)
+  vec[is.infinite(vec)] <- 0
+  return(vec)
+}
+
+liste_regression <- list()
+liste_regression[[1]] <- lm(anscombe$y1~anscombe$x1)
+liste_regression[[2]] <- lm(anscombe$y2~anscombe$x2)
+liste_regression[[3]] <- lm(anscombe$y3~anscombe$x3)
+liste_regression[[4]] <- lm(anscombe$y4~anscombe$x4)
+
+liste_residus_corriges <- list()
+
+liste_residus_corriges[[1]] <- residus_corriges(anscombe$x1,anscombe$y1)
+liste_residus_corriges[[2]] <- residus_corriges(anscombe$x2,anscombe$y2)
+liste_residus_corriges[[3]] <- residus_corriges(anscombe$x3,anscombe$y3)
+liste_residus_corriges[[4]] <- residus_corriges(anscombe$x4,anscombe$y4)
+
+
+par(mfrow = c(2, 2))
+for (i in 1:4) {
+qqnorm(liste_residus_corriges[[i]], main = bquote("Plot des résidus Jeu :"~.(i)), pch = 19,xlab = "Résidus théoriques",ylab = "Résidus du modèle",col = "blue")
+qqline(liste_residus_corriges[[i]], col = "red")
+}
+
+```
+
+
+Interprétation : 
+  
+- Jeu 1 : Les points suivent la droite, résidus compatibles avec la normalité.
+
+- Jeu 2 : Les points sont plus écartés de la droite , pas de normalité.
+
+- Jeu 3 : Un point extrême est fortement décalé et remet en cause la normalité.
+
+- Jeu 4 : Tous les points sont fortement alignés sauf 1 (pas très bien affiché sur le graphique).
+
+
+```{r}
+
+par(mfrow = c(2, 2))
+for (i in 1:4) {
+hist(liste_residus_corriges[[i]],  freq = FALSE,breaks = 8,
+       main = bquote("Histo + Densité   Jeu :"~.(i)),
+       xlab = "Résidus", col = "lightblue")
+curve(dnorm(x, mean = mean(liste_residus_corriges[[i]]), sd = sd(liste_residus_corriges[[i]])), 
+            col = "red", lwd = 2, add = TRUE)
+}
+
+# Quand on est collé à la droite, c'est que les residuals suivent une distribution normale
+```
+
+Interprétation : 
+  
+- Jeu 1 : Histogramme centré autour de zéro  et symétrique. La densité normale (rouge) suit bien la forme de l'histogramme.
+
+- Jeu 2 : L'histogramme n'est pas symétrique. La densité normale ne correspond pas à l'histogramme.
+
+- Jeu 3 : L'histogramme est normal sauf un résidu ( valeur extrême et anormale).
+
+- Jeu 4 : L'histogramme a des pics aux extrêmes et la densité est décalée par rapport à l'histogramme.
+
+```{r}
+par(mfrow = c(2, 2))
+for (i in 1:4) {
+plot(fitted(liste_regression[[i]]), rstandard(liste_regression[[i]]),
+      main = bquote("Résidus vs predicions   Jeu :"~.(i)),
+      xlab = "Predicions",
+      ylab = "Résidus standardisés",
+      pch = 19,
+      col = "blue")  
+abline(h = 0, col = "red")
+}
+```
+
+Interprétation : 
+  
+- Jeu 1 : Les résidus sont bien dispersés autour de zéro. (Bonne homoscédasticité et résidus indépendants).
+
+- Jeu 2 : La variance et donc l'homoscédasticité semblent bonnes. Aucune indépendance des résidus.
+
+- Jeu 3 : La variance et donc l'homoscédasticité semblent bonnes. Mauvaise indépendance à cause du point extrême.
+
+- Jeu 4 : Aucune indépendance des résidus.
+
+
+# IV. Jeu de données réelles Real_Data
+
+**[(Q17)]{style="color:red"} Motiver le choix de votre jeu de données par des éléments de statistique descriptive qui vous font penser que la modélisation de ce jeu de données par un modèle de régression linéaire parait judicieux (représentation graphique, coefficient de corrélation, …)** <br><br>
+
+
+```{r}
+#lecture des fichiers 
+
+happiness <- read.csv("happiness_csv.csv")
+bodyfat <- read.table("bodyfat.dat", header = TRUE)
+car <- read.table("car.csv", sep = "\t", header = TRUE, dec = ",", stringsAsFactors = FALSE)
+
+```
+
+```{r}
+knitr::kable(head(bodyfat, 5))
+```
+
+```{r}
+knitr::kable(head(happiness, 5))
+```
+
+```{r}
+knitr::kable(head(car, 5))
+```
+
+```{r}
+data <- bodyfat
+```
+
+Les données qui nous semblent les plus cohérentes sont dans le fichier `bodyfat.dat` car il y a plusieurs possibilités de modèle de régression linéaire simple. 
+
+Dans le fichier `car.csv` seule une régression `Prix ~ KM` est possible mais ne semble pas très pertinente. 
+
+Dans le fichier `hapiness.csv`, la variable `Hapiness.score` pourrait être la variable explicative $Y$, mais il est difficile de trouver un modèle de régression simple en fonction d’une seule variable $X$ car les autres variables sont très liées entre elles. On aurait pu cependant choisir aussi la paire `Hapiness.score ~ Economy (GDP per Capita)` qui présente un bon niveau de corrélation.
+
+Pour retenir une paire de variables qui conviendrait dans le fichier bodyfat.dat , nous retenons la variable “Fat” comme variable explicative et nous allons analyser les différentes paires `Fat ~ Triceps`, `Fat ~ Thigh`, `Fat ~ Midarm` avec une représentation graphique des nuages de points et une analyse des coefficients de corrélation.
+
+```{r}
+plot(data$Triceps, data$Fat,main = "Fat & Triceps",pch = 19, col = "blue")
+plot(data$Thigh, data$Fat,main = "Fat & Thigh",pch = 19,col = "blue")
+plot(data$Midarm, data$Fat,main = "Fat & Midarm",pch = 19,col = "blue")
+```
+
+```{r}
+cat(" Corrélation Fat ~ Triceps :", round(cor(data$Fat, data$Triceps), 2), "\n","Corrélation Fat ~ Thigh   :", round(cor(data$Fat, data$Thigh), 2), "\n","Corrélation Fat ~ Midarm  :", round(cor(data$Fat, data$Midarm), 2), "\n")
+```
+
+La paire `Fat ~ Thigh` est celle que nous choisissons car le nuage de points présente la meilleure relation linéaire (avec une tendance croissante visible du nuage de points) et la corrélation est la meilleure des 3 options.
+
+**[(Q18)]{style="color:red"} Estimer les paramètres du modèle de régression, tracer sur un graphique le nuage de points ainsi que la droite des moindres carrés et discuter de la pertinence de votre choix de modèle.** <br><br>
+Nous utilisons les fonctions `a_estim` et `b_estim` que nous avons définies précédemment, et nous utilisons en tant que $x:$ `data\$Fat` et en $y:$ `data\$Thigh` afin de trouver une corrélation entre ces deux variables.
+```{r}
+n <- length(data$Fat)
+a_chapeau <- a_estim(data$Thigh, data$Fat)
+b_chapeau <- b_estim(data$Thigh, data$Fat)
+sigma_chapeau <- sigma_estim(bodyfat$Thigh, bodyfat$Fat)
+reg <- lm(data$Fat ~ data$Thigh)
+
+cat("Estimation de a :", round(a_chapeau, 2), "\n")
+cat("Estimation de b :", round(b_chapeau, 2), "\n")
+
+plot(bodyfat$Thigh, bodyfat$Fat, xlab = "Thigh", ylab = "Fat",pch = 19,col = "blue")
+abline(a = a_chapeau, b= b_chapeau, col = "red")
+legend("bottomright",
+      title = "Régression linéaire : Fat ~Thigh",
+      legend = c( "Droite des moindres carrés"),col = c("red"),pch = c(NA), lty = c(1), lwd = c(2))
+```
+
+L'équation estimée du modèle est Fat = -23.63 + 0.86 x Thigh, ce qui signifie que pour une augmentation de 1 de `Thigh` ( la cuisse) alors  `Fat` (la graisse) augmente en moyenne de 0.86.
+
+Il est tout à fait possible d'avoir l’intercept négatif.Avec les données réelles de `Thigh` , Fat reste positif. Une valeur de `Thigh` à 0 n'a pas de sens physique.
+
+La droite des moindres carrés confirme bien la régression linéaire  que l'on avait vue avec les nuages de points (q17),  avec peu de dispersion des points par rapport à cette droite.
+
+**[(Q19)]{style="color:red"} A l’aide de la fonction confint, déterminer un estimation par intervalle de confiance des paramètres de la droite de régression.**  <br><br>
+On utilise la fonction `confint()` avec notre régression calculée précédemment.
+```{r}
+confint(lm(data$Fat ~ data$Thigh), level = 0.95)
+
+```
+
+L'intervalle de confiance à 95% pour l'ordonnée à l'origine est entre [-35.52;-11.75].
+
+L'intervalle de confiance à 95 % pour le coefficient de la pente est entre [0.63;1.09].
+
+- Avec 2.5% de chance d’être en dessous de la borne inférieure.
+
+- Avec 95% de chance que la valeur vraie du paramètre soit dans l’intervalle donné. 
+
+- Avec 100% - 97.5% de chance d’être au-dessus de la borne supérieure.
+
+**[(Q20)]{style="color:red"} Déterminer le coefficient $R^2$ de la régression linéaire sur votre jeu de données; qu’en pensez-vous ?** <br><br>
+
+$R^2$ permet d'évaluer la proportion de variance expliquée par la régression, ici notre coefficient se rapproche de 1, on peut donc dire que notre modèle de régression est bien ajusté aux données et qu’il existe une relation forte entre les 2 variables. $R^2$ aide à mieux évaluer la qualité de l’ajustement. On peut dire que 77.1 % de la variance de Fat est expliquée par la variable `Thigh`.
+```{r}
+n <- length(data$Fat)
+y <- data$Fat
+x <- data$Thigh
+
+y_chapeau <- a_chapeau + b_chapeau * x
+
+s_reg <- (1/n) * sum((mean(y) - y_chapeau)^2)
+s_y2 <- (1/n) * sum((y - mean(y))^2)
+r_2 <- s_reg / s_y2
+r_2
+```
+
+
+
+**[(Q21)]{style="color:red"} Vérifier que $R^2 = \frac{s^2xy}{s^2xs^2y}$ = (corrélation empirique entre x et y)².**<br><br>
+On peut voir que les deux valeurs coïncident.
+```{r}
+r <- sum((x - mean(x)) * (y - mean(y))) / (sqrt(sum((x - mean(x))^2)) * sqrt(sum((y - mean(y))^2)))
+r^2
+```
+
+
+**[(Q22)]{style="color:red"} Tester si le coefficient de la pente est nul, c-à-d, tester $H_0 : b=0$ contre $H_1$ : le complémentaire de $H_0$. Ce problème de test est une des démarches statistiques possibles pour valider le modèle de régression linéaire.**<br><br>
+$H_0 : \; b=0$ , il n'y a pas de relation linéaire. La pente est nulle
+$H_1 : \; b\neq 0$ Il y a une relation linéaire.
+
+C'est un test bilatéral 
+
+Soit la fonction pivotale de $b$ : 
+$$ T=\displaystyle{\frac{{\hat b} - b}{\sqrt{\displaystyle{\frac{{\hat \sigma}^2}{ns_x^2}}}}}
+\sim {\cal T}(n-2)$$
+
+On a $\mathbb{P}_{H_0}(|T|>k)$ = $\alpha$ avec k constante
+$\Leftrightarrow  \mathbb{P}_{H_0}(|T|\leq k)$ = 1 - $\alpha$ 
+
+On a donc $W ={|T|>k}$ avec k = $t_{n-2,\ 1 - \alpha/2}$
+
+```{r}
+x <- data$Thigh
+y <- data$Fat
+n <- length(x)
+x_bar <- mean(x)
+s_x2 <- var(x)
+
+alpha <- 0.05
+T <- (b_chapeau - 0) / sqrt(sigma_chapeau / (n * s_x2))  
+k <- qt(1 - alpha/2, df = n - 2)
+
+cat(" T  =", round(T, 2), "\n","k =", round(k, 2), "\n")
+```
+
+On a ici : |T| > k donc on rejette $H_0$, on valide donc le modèle de régression linéaire.
+
+**[(Q23)]{style="color:red"}) Evaluer visuellement la normalité des résidus corrigés à l’aide d’un diagramme quantile – quantile (fonctions “qqnorm” et “qqline”).** <br><br>
+
+```{r}
+
+x <- data$Thigh
+y <- data$Fat
+residuals <- residus_corriges(x,y)
+
+qqnorm(residuals, main = "QQ-Plot des résidus",pch = 19,col = "blue")
+qqline(residuals, col = "red")
+```
+
+Les résidus corrigés suivent une loi normale. Donc une bonne normalité.
+
+**[(Q24)]{style="color:red"} Evaluer visuellement l’indépendance des résidus corrigés et l’hypothèse d’homoscédasticité à l’aide du graphe des résidus corrigés versus la variable explicative.**<br><br>
+Ici nos points semblent répartis de manière aléatoire autour de la ligne zéro, de plus on ne reconnaît aucun motif clair (courbe ou autre). On peut donc conclure positivement sur la propriété d'indépendance et d'homoscédasticité des résidus corrigés.
+```{r}
+plot(x, residuals,
+     xlab = "Thigh (variable explicative)",
+     ylab = "Résidus corrigés",
+     main = "Résidus corrigés vs variable explicative",
+     pch = 19,
+     col = "blue")
+abline(h = 0, col = "red", lty = 2)
+```
+
+Les résidus corrigés sont bien éparpillés autour de 0 ce qui montre une bonne indépendance. Il y a une constance dans les erreurs quelle que soit la valeur de la variable explicative (homoscédasticité).
+
+**[(Q25)]{style="color:red"} Considérer deux nouvelles valeurs de $x$ pour lesquelles on déterminera un intervalle de confiance pour $E(Y_0)$ au niveau 0.95 et un intervalle de prédiction au niveau 0.95**<br><br>
+```{r}
+
+reg <- lm(Fat ~ Thigh, data = data)
+df <- data.frame(Thigh = c(45,50))
+predict(reg, df, interval='confidence', level=0.95)
+predict(reg, df, interval='prediction', level=0.95)
+```
+
+Interprétation :
+
+-L'intervalle de confiance à 95% pour la moyenne, pour une prédiction de 14.9 : [13.1 ; 16.8].
+
+-L'intervalle de prédiction à 95% pour une nouvelle observation, pour une prédiction de 14.9 : [9.3 ; 20.5].
+
+-On remarque que cet intervalle est plus large que l'intervalle de confiance car il tient compte  non seulement de l’incertitude de l’estimation des coefficients de la droite de régression, mais aussi de la variabilité de $(Y_0)$ autour de son espérance.
+
+**[(Q26)]{style="color:red"} Votre conclusion en deux ou trois phrases.**<br><br>
+Le modèle de régression linéaire entre la variable `Fat` et la variable `Thigh` a un coefficient de détermination $R^2$ de 0.77, ce qui indique un bon ajustement. Les hypothèses de normalité, d’homoscédasticité et d’indépendance des résidus sont globalement respectées, validant la pertinence du modèle. `Thigh` qui est un bon prédicteur linéaire de `Fat`.
+
+
+
+
+
+
+
+
+
+
+
